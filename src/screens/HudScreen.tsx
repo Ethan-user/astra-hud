@@ -140,7 +140,9 @@ export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
           ? { borderWidth: 8, borderColor: '#FF1E1E' }
           : null,
       ]}>
-      <View style={styles.mirror} pointerEvents="none">
+      <View
+        style={[styles.mirror, settings.mirrored ? { transform: [{ scaleX: -1 }] } : null]}
+        pointerEvents="none">
         {/* Left half: turn instructions */}
         <View style={[styles.turnPanel, { width: turnWidth, height: carHeight }]}>
           {nav ? (
