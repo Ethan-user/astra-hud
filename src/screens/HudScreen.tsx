@@ -5,7 +5,9 @@ import { useKeepAwake } from 'expo-keep-awake';
 import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
-import { MapPanel } from '../components/MapPanel';
+import { DistanceBar } from '../components/DistanceBar';
+import { Figures } from '../components/Figures';
+import { RoadView } from '../components/RoadView';
 import { RpmBar } from '../components/RpmBar';
 import { Tile } from '../components/Tile';
 import { SpeedReadout } from '../components/SpeedReadout';
@@ -20,6 +22,8 @@ import { FONT, WIDEST_CELL_EM } from '../typography';
 import { compassPoint, distanceLabel, kmhTo, speedFromMs, speedLabel, tempLabel } from '../units';
 
 const REDLINE_RPM = 7000;
+
+const LANE_LABEL = { left: 'KEEP LEFT', center: 'MIDDLE LANE', right: 'KEEP RIGHT' } as const;
 
 export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { settings } = useSettings();
@@ -62,8 +66,8 @@ export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
   const overPosted = limit != null && speed != null && speed > limit + 2;
   const overSet = settings.speedAlert > 0 && speed != null && speed > settings.speedAlert;
 
-  // Always landscape split
-  const mapWidth = width * 0.5;
+  // Always landscape split: turn instructions left, car data right.
+  const turnWidth = width * 0.5;
   const carWidth = width * 0.5;
   const carHeight = height;
 
@@ -137,8 +141,57 @@ export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
           : null,
       ]}>
       <View style={styles.mirror} pointerEvents="none">
-        {/* Left half: Map panel */}
-        <MapPanel theme={theme} style={[styles.mapPanel, { width: mapWidth, height: carHeight }]} />
+        {/* Left half: turn instructions */}
+        <View style={[styles.turnPanel, { width: turnWidth, height: carHeight }]}>
+          {nav ? (
+            <>
+              <View style={styles.distanceBar}>
+                <DistanceBar
+                  distanceM={approach.metres}
+                  height={carHeight * 0.78}
+                  color={tint}
+                />
+              </View>
+              <RoadView
+                maneuver={nav.maneuver}
+                distanceM={approach.metres}
+                width={turnWidth}
+                height={carHeight}
+                theme={theme}
+                tint={tint}
+                boardDistance={approach.animated}
+              />
+              <View style={styles.header}>
+                {turnValue ? (
+                  <View style={styles.turnRow}>
+                    <Figures
+                      value={turnValue}
+                      fontSize={Math.min(turnWidth, carHeight) * 0.15}
+                      color={tint}
+                      filled={theme.solidFigures}
+                    />
+                    <Text allowFontScaling={false} style={[styles.turnUnit, { color: theme.dim }]}>
+                      {turnUnit ?? ''}
+                    </Text>
+                  </View>
+                ) : null}
+                {nav.street ? (
+                  <Text
+                    allowFontScaling={false}
+                    numberOfLines={1}
+                    style={[styles.street, { color: theme.text }]}>
+                    {nav.street}
+                  </Text>
+                ) : null}
+                {nav.lane ? (
+                  <Text allowFontScaling={false} style={[styles.lane, { color: tint }]}>
+                    {LANE_LABEL[nav.lane]}
+                  </Text>
+                ) : null}
+              </View>
+            </>
+          ) : null}
+        </View>
 
         {/* 1px divider */}
         <View style={styles.divider} />
@@ -226,7 +279,20 @@ function formatMinutes(minutes: number): string {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   mirror: { flex: 1, flexDirection: 'row' },
-  mapPanel: { flexShrink: 0 },
+  turnPanel: { flexShrink: 0 },
+  header: { position: 'absolute', top: 6, left: 0, right: 0, alignItems: 'center' },
+  distanceBar: {
+    position: 'absolute',
+    left: 8,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+  turnRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
+  turnUnit: { fontSize: 15, fontFamily: FONT.label, letterSpacing: 1.2, paddingBottom: 6 },
+  street: { fontSize: 17, fontFamily: FONT.label, letterSpacing: 0.4 },
+  lane: { fontSize: 12, fontFamily: FONT.label, letterSpacing: 1.6, marginTop: 2 },
   divider: { width: 1, backgroundColor: '#1a1a1a' },
   carPanel: { flexShrink: 0, justifyContent: 'space-between', padding: 8 },
   speedContainer: { alignItems: 'center', justifyContent: 'center', gap: 6 },
