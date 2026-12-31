@@ -5,16 +5,13 @@ import { useKeepAwake } from 'expo-keep-awake';
 import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
-import { RoadView } from '../components/RoadView';
+import { MapPanel } from '../components/MapPanel';
 import { RpmBar } from '../components/RpmBar';
-import { DistanceBar } from '../components/DistanceBar';
-import { Figures } from '../components/Figures';
-import { SpeedLimitSign } from '../components/SpeedLimitSign';
-import { SpeedReadout } from '../components/SpeedReadout';
 import { Tile } from '../components/Tile';
+import { SpeedReadout } from '../components/SpeedReadout';
 import { useSpeed } from '../location/useSpeed';
-import { useTurnDistance } from '../nav/useTurnDistance';
 import { useNavInstruction } from '../nav/useNavInstruction';
+import { useTurnDistance } from '../nav/useTurnDistance';
 import { useObd } from '../obd/useObd';
 import { useSettings, useTheme } from '../settings/SettingsContext';
 import { useQuietMode } from '../settings/useQuietMode';
@@ -24,22 +21,11 @@ import { compassPoint, distanceLabel, kmhTo, speedFromMs, speedLabel, tempLabel 
 
 const REDLINE_RPM = 7000;
 
-const LANE_LABEL = { left: 'KEEP LEFT', center: 'MIDDLE LANE', right: 'KEEP RIGHT' } as const;
-
-/**
- * The over-limit frame is red in both modes, as asked. At night it sits against
- * a red display, so it is drawn thick: what carries the warning is a border
- * appearing where there was none, not the hue.
- */
-const OVER_LIMIT_RED = '#FF1E1E';
-const OVER_LIMIT_BORDER = 8;
-
 export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { settings } = useSettings();
   const { theme, tint } = useTheme();
   const { width, height } = useWindowDimensions();
 
-  // The whole point of the app is a screen you glance at, never touch.
   useKeepAwake();
 
   const gps = useSpeed(settings.demoMode);
@@ -56,8 +42,6 @@ export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
   useQuietMode(settings.quietMode);
 
   useEffect(() => {
-    // The navigation bar is a bright strip along one edge of a display whose
-    // whole point is that only the lit parts show in the reflection.
     NavigationBar.setVisibilityAsync('hidden').catch(() => {});
   }, []);
 
@@ -70,8 +54,6 @@ export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
   }, [settings.landscape]);
 
   useEffect(() => {
-    // App-level brightness only, so no permission is needed and the system
-    // setting is restored when the app goes away.
     Brightness.setBrightnessAsync(settings.brightness).catch(() => {});
   }, [settings.brightness]);
 
@@ -80,24 +62,10 @@ export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
   const overPosted = limit != null && speed != null && speed > limit + 2;
   const overSet = settings.speedAlert > 0 && speed != null && speed > settings.speedAlert;
 
-  const isLandscape = width > height;
-
-  // The road and the speed each get their own half rather than sharing the
-  // middle: chevrons drawn across the digits made both harder to read, and in
-  // landscape the speed sat right where the near end of the road is.
-  const roadWidth = isLandscape ? width * 0.55 : width;
-  const roadHeight = isLandscape ? height : height * 0.55;
-  const speedWidth = isLandscape ? width - roadWidth : width;
-  const speedHeight = isLandscape ? height : height - roadHeight;
-
-  // Sized so three figures always fit the zone, whatever the speed is, and so
-  // the limit sign below them fits under it. Sizing against the number actually
-  // on screen would resize the readout every time it crossed 99.
-  const WIDEST_READING = 3 * WIDEST_CELL_EM;
-  const fitsWidth = (zoneWidth: number) => (zoneWidth * 0.94) / WIDEST_READING;
-  const speedFont = nav
-    ? Math.min(fitsWidth(speedWidth), speedHeight * 0.4)
-    : Math.min(fitsWidth(width), height * 0.46);
+  // Always landscape split
+  const mapWidth = width * 0.5;
+  const carWidth = width * 0.5;
+  const carHeight = height;
 
   const { readings } = obd;
   const showObd = settings.obdEnabled && obd.status === 'live';
@@ -165,131 +133,86 @@ export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
         styles.root,
         { backgroundColor: theme.bg },
         overPosted || overSet
-          ? { borderWidth: OVER_LIMIT_BORDER, borderColor: OVER_LIMIT_RED }
+          ? { borderWidth: 8, borderColor: '#FF1E1E' }
           : null,
       ]}>
-      <View
-        pointerEvents="none"
-        style={[
-          styles.mirror,
-          isLandscape ? styles.row : styles.column,
-          settings.mirrored ? { transform: [{ scaleX: -1 }] } : null,
-        ]}>
-        {nav ? (
-          <View style={{ width: roadWidth, height: roadHeight }}>
-            <View style={styles.distanceBar}>
-              <DistanceBar
-                distanceM={approach.metres}
-                height={roadHeight * 0.78}
-                color={tint}
-              />
-            </View>
-            <RoadView
-              maneuver={nav.maneuver}
-              distanceM={approach.metres}
-              width={roadWidth}
-              height={roadHeight}
-              theme={theme}
-              tint={tint}
-              boardDistance={approach.animated}
-            />
-            {/* Sits in the sky above the horizon, clear of every chevron. */}
-            <View style={styles.header}>
-              {turnValue ? (
-                <View style={styles.turnRow}>
-                  <Figures
-                    value={turnValue}
-                    fontSize={Math.min(roadWidth, roadHeight) * 0.15}
-                    color={tint}
-                    filled={theme.solidFigures}
-                  />
-                  <Text
-                    allowFontScaling={false}
-                    style={[styles.turnUnit, { color: theme.dim }]}>
-                    {turnUnit ?? ''}
-                  </Text>
-                </View>
-              ) : null}
-              {nav.street ? (
-                <Text
-                  allowFontScaling={false}
-                  numberOfLines={1}
-                  style={[styles.street, { color: theme.text }]}>
-                  {nav.street}
-                </Text>
-              ) : null}
-              {nav.lane ? (
-                <Text allowFontScaling={false} style={[styles.lane, { color: tint }]}>
-                  {LANE_LABEL[nav.lane]}
-                </Text>
-              ) : null}
-            </View>
-          </View>
-        ) : null}
+      <View style={styles.mirror} pointerEvents="none">
+        {/* Left half: Map panel */}
+        <MapPanel theme={theme} style={[styles.mapPanel, { width: mapWidth, height: carHeight }]} />
 
-        <View style={[styles.speedZone, nav ? { width: speedWidth, height: speedHeight } : styles.fill]}>
-          <View style={styles.centre}>
+        {/* 1px divider */}
+        <View style={styles.divider} />
+
+        {/* Right half: Car data */}
+        <View style={[styles.carPanel, { width: carWidth, height: carHeight }]} pointerEvents="box-only">
+          {/* Settings gear icon - top right */}
+          <Pressable
+            onPress={onOpenSettings}
+            hitSlop={16}
+            style={styles.settingsButton}
+            accessibilityLabel="Settings">
+            <Text style={[styles.settingsGlyph, { color: theme.text }]}>⚙</Text>
+          </Pressable>
+
+          {/* Speed - biggest number */}
+          <View style={styles.speedContainer}>
             <SpeedReadout
               value={speed}
               unit={speedLabel(settings.unit)}
               color={overPosted || overSet ? theme.alert : tint}
-              fontSize={speedFont}
+              fontSize={Math.min(carWidth * 0.35, carHeight * 0.25)}
               theme={theme}
             />
             {limit != null ? (
-              <SpeedLimitSign
-                limitKmh={limit}
-                over={overPosted}
-                size={speedFont * 0.7}
-                theme={theme}
-              />
+              <View style={styles.limitContainer}>
+                <Text style={[styles.limitLabel, { color: theme.dim }]}>LIMIT</Text>
+                <Text style={[styles.limitValue, { color: overPosted ? theme.alert : tint }]}>
+                  {limit}
+                </Text>
+              </View>
             ) : null}
           </View>
 
-          {trip.length > 0 ? (
-            <Text allowFontScaling={false} style={[styles.trip, { color: theme.dim }]}>
-              {trip.join('  ·  ')}
-            </Text>
-          ) : null}
+          {/* RPM bar under speed */}
+          {showObd && (
+            <RpmBar
+              rpm={readings.rpm ?? null}
+              redline={REDLINE_RPM}
+              color={tint}
+              width={Math.min(carWidth * 0.8, 360)}
+              theme={theme}
+            />
+          )}
 
-          {showObd ? (
-            <>
-              <RpmBar
-                rpm={readings.rpm ?? null}
-                redline={REDLINE_RPM}
-                color={tint}
-                width={Math.min(speedWidth * 0.86, 420)}
-                theme={theme}
-              />
-              <View style={styles.tiles}>
-                {tiles.map((tile) => (
-                  <Tile
-                    key={tile.label}
-                    label={tile.label}
-                    value={tile.value}
-                    tone={tile.tone}
-                    theme={theme}
-                  />
-                ))}
-              </View>
-            </>
-          ) : null}
+          {/* OBD tiles */}
+          {showObd && tiles.length > 0 && (
+            <View style={styles.tilesContainer}>
+              {tiles.map((tile) => (
+                <Tile
+                  key={tile.label}
+                  label={tile.label}
+                  value={tile.value}
+                  tone={tile.tone}
+                  theme={theme}
+                />
+              ))}
+            </View>
+          )}
 
-          <Text allowFontScaling={false} style={[styles.status, { color: theme.dim }]}>
+          {/* Status text */}
+          <Text style={[styles.status, { color: theme.dim }]}>
             {status.join('  ·  ')}
           </Text>
         </View>
       </View>
 
-      {/* Kept outside the mirrored layer so the tap target never flips. */}
+      {/* Mirror flip button - outside mirrored layer */}
       <Pressable
         onPress={onOpenSettings}
         hitSlop={16}
-        style={styles.settingsButton}
+        style={styles.outerSettingsButton}
         accessibilityLabel="Settings">
-        <Text allowFontScaling={false} style={[styles.settingsGlyph, { color: theme.text }]}>
-          ⚙
-        </Text>
+        <Text style={[styles.outerSettingsGlyph, { color: theme.text }]}>⚙</Text>
       </Pressable>
     </View>
   );
@@ -302,37 +225,18 @@ function formatMinutes(minutes: number): string {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  mirror: { flex: 1 },
-  row: { flexDirection: 'row' },
-  column: { flexDirection: 'column' },
-  fill: { flex: 1 },
-  header: { position: 'absolute', top: 6, left: 0, right: 0, alignItems: 'center' },
-  distanceBar: {
-    position: 'absolute',
-    left: 8,
-    top: 0,
-    bottom: 0,
-    justifyContent: 'center',
-    zIndex: 1,
-  },
-  turnRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
-  turnUnit: { fontSize: 15, fontFamily: FONT.label, letterSpacing: 1.2, paddingBottom: 6 },
-  street: { fontSize: 17, fontFamily: FONT.label, letterSpacing: 0.4 },
-  lane: { fontSize: 12, fontFamily: FONT.label, letterSpacing: 1.6, marginTop: 2 },
-  speedZone: { alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 8 },
-  centre: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6 },
-  trip: { fontSize: 13, fontFamily: FONT.label, letterSpacing: 0.6 },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
-  status: { fontSize: 12, fontFamily: FONT.label, letterSpacing: 1.3, textAlign: 'center' },
-  settingsButton: {
-    position: 'absolute',
-    top: 8,
-    right: 10,
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-    opacity: 0.35,
-  },
-  settingsGlyph: { fontSize: 20 },
+  mirror: { flex: 1, flexDirection: 'row' },
+  mapPanel: { flexShrink: 0 },
+  divider: { width: 1, backgroundColor: '#1a1a1a' },
+  carPanel: { flexShrink: 0, justifyContent: 'space-between', padding: 8 },
+  speedContainer: { alignItems: 'center', justifyContent: 'center', gap: 6 },
+  limitContainer: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  limitLabel: { fontSize: 11, fontFamily: FONT.label, letterSpacing: 1 },
+  limitValue: { fontSize: 28, fontFamily: FONT.numeric, fontVariant: ['tabular-nums'] },
+  tilesContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginTop: 4 },
+  status: { fontSize: 11, fontFamily: FONT.label, letterSpacing: 1.5, textAlign: 'center' },
+  settingsButton: { position: 'absolute', top: 8, right: 8, width: 28, height: 28, alignItems: 'center', justifyContent: 'center', opacity: 0.5 },
+  settingsGlyph: { fontSize: 16 },
+  outerSettingsButton: { position: 'absolute', top: 8, right: 8, width: 28, height: 28, alignItems: 'center', justifyContent: 'center', opacity: 0.5 },
+  outerSettingsGlyph: { fontSize: 16 },
 });

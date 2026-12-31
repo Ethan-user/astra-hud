@@ -2,8 +2,8 @@
   "expo": {
     "name": "Drive HUD",
     "slug": "drive-hud",
-    "version": "1.4.1",
-    "orientation": "default",
+  "version": "1.4.2",
+  "orientation": "landscape",
     "icon": "./assets/icon.png",
     "scheme": "drivehud",
     "userInterfaceStyle": "dark",
@@ -64,7 +64,8 @@
             "node_modules/@expo-google-fonts/rajdhani/600SemiBold/Rajdhani_600SemiBold.ttf"
           ]
         }
-      ]
+      ],
+      "expo-status-bar"
     ]
   }
 }
