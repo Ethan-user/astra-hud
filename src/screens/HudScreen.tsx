@@ -4,6 +4,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { useKeepAwake } from 'expo-keep-awake';
 import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DistanceBar } from '../components/DistanceBar';
 import { Figures } from '../components/Figures';
@@ -32,6 +33,13 @@ export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { settings } = useSettings();
   const { theme, tint } = useTheme();
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // The root SafeAreaView already pads by the insets, so the space the HUD can
+  // actually draw in is the window minus them. In landscape the camera cutout
+  // takes a chunk off one side; using the raw window width pushed the right
+  // half off the screen.
+  const usableWidth = width - insets.left - insets.right;
+  const usableHeight = height - insets.top - insets.bottom;
 
   useKeepAwake();
 
@@ -70,9 +78,9 @@ export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
   const overSet = settings.speedAlert > 0 && speed != null && speed > settings.speedAlert;
 
   // Always landscape split: turn instructions left, car data right.
-  const turnWidth = width * 0.5;
-  const carWidth = width * 0.5;
-  const carHeight = height;
+  const turnWidth = usableWidth * 0.5;
+  const carWidth = usableWidth * 0.5;
+  const carHeight = usableHeight;
 
   const { readings } = obd;
   const showObd = settings.obdEnabled && obd.status === 'live';
@@ -95,7 +103,7 @@ export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
   const gearCardHeight = Math.round(carHeight * GEAR_CARD_FRACTION);
   const gaugesHeight =
     carHeight - PANEL_PAD * 2 - gearCardHeight - CARD_GAP - 16;
-  const gaugeFromWidth = (carWidth - PANEL_PAD * 2 - 20 - 10) / 2;
+  const gaugeFromWidth = (carWidth - PANEL_PAD * 2 - 20 - 24) / 2;
   const gaugeFromHeight = (gaugesHeight - 20 - 26) / 2;
   const gaugeSize = Math.max(70, Math.min(gaugeFromWidth, gaugeFromHeight));
 
@@ -295,13 +303,13 @@ const styles = StyleSheet.create({
   status: { fontSize: 11, fontFamily: FONT.label, letterSpacing: 1.5, textAlign: 'center' },
   outerSettingsButton: {
     position: 'absolute',
-    bottom: 2,
-    right: 2,
-    width: 28,
-    height: 28,
+    bottom: 6,
+    right: 6,
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    opacity: 0.35,
+    opacity: 0.6,
   },
-  outerSettingsGlyph: { fontSize: 16 },
+  outerSettingsGlyph: { fontSize: 20 },
 });

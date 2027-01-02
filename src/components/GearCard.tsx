@@ -26,10 +26,10 @@ export function GearCard({
   height: number;
 }) {
   const gearText = gear == null ? '–' : String(gear);
-  const gearSize = height * 0.46;
-  const bracketWidth = height * 0.24;
-  const bracketEdge = Math.max(2, height * 0.02);
-  const pillText = Math.max(12, height * 0.1);
+  const gearSize = height * 0.42;
+  const bracketWidth = gearSize * 0.72;
+  const bracketEdge = Math.max(2, height * 0.022);
+  const pillText = Math.max(12, height * 0.105);
   const labelText = Math.max(11, height * 0.09);
   const pct = throttle == null ? 0 : Math.max(0, Math.min(100, Math.round(throttle)));
 
@@ -37,7 +37,7 @@ export function GearCard({
     <View
       style={[
         styles.card,
-        { borderColor: theme.border, height, padding: height * 0.08 },
+        { borderColor: theme.border, height, paddingVertical: height * 0.09, paddingHorizontal: 16 },
       ]}>
       <View style={styles.row}>
         {/* [ 4 ] */}
@@ -162,22 +162,27 @@ const styles = StyleSheet.create({
   bracket: { alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
   bracketSide: { position: 'absolute', top: 0, bottom: 0 },
   gear: { fontFamily: FONT.numeric, fontVariant: ['tabular-nums'] },
-  right: { flex: 1, gap: 8, marginLeft: 8 },
-  pillRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  shift: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  right: { flex: 1, gap: 12, marginLeft: 18 },
+  pillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingRight: 6,
+  },
+  shift: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   shiftArrow: { fontFamily: FONT.label },
   shiftText: { fontFamily: FONT.label, letterSpacing: 1.4 },
-  pills: { flexDirection: 'row', gap: 6 },
+  pills: { flexDirection: 'row', gap: 8 },
   pill: {
     borderRadius: 999,
     borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
   },
   pillText: { fontFamily: FONT.label, letterSpacing: 0.6 },
-  throttle: { gap: 4 },
-  throttleLabels: { flexDirection: 'row', justifyContent: 'space-between' },
+  throttle: { gap: 6 },
+  throttleLabels: { flexDirection: 'row', justifyContent: 'space-between', paddingRight: 6 },
   caption: { fontFamily: FONT.label, letterSpacing: 1.4 },
-  barTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  barTrack: { height: 8, borderRadius: 4, overflow: 'hidden', marginRight: 6 },
   barFill: { height: 8, borderRadius: 4 },
 });
