@@ -20,6 +20,8 @@ export type ObdState = {
   message: string | null;
   readings: ObdReadings;
   gear: number | null;
+  /** Learned rpm-per-km/h ratios, highest gear first (empty until seen). */
+  ratios: number[];
   gearsLearned: number;
   forgetGears: () => void;
 };
@@ -121,6 +123,7 @@ export function useObd(options: {
     message,
     readings,
     gear,
+    ratios: gearModel.ratios,
     gearsLearned: gearModel.ratios.length,
     forgetGears,
   };

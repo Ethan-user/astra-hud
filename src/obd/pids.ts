@@ -16,6 +16,9 @@ export type ObdKey =
   | 'throttle'
   | 'load'
   | 'fuel'
+  | 'map'
+  | 'baro'
+  | 'dtc'
   | 'voltage';
 
 export type Pid = {
@@ -87,7 +90,37 @@ export const PIDS: Pid[] = [
     refreshMs: 10000,
     decode: (b) => (b.length >= 1 ? (b[0] * 100) / 255 : null),
   },
+  {
+    key: 'map',
+    command: '010B',
+    label: 'Manifold',
+    refreshMs: 250,
+    decode: (b) => (b.length >= 1 ? b[0] : null),
+  },
+  {
+    key: 'baro',
+    command: '0133',
+    label: 'Barometer',
+    refreshMs: 10000,
+    decode: (b) => (b.length >= 1 ? b[0] : null),
+  },
+  {
+    key: 'dtc',
+    command: '0101',
+    label: 'DTC count',
+    refreshMs: 10000,
+    decode: (b) => (b.length >= 1 ? b[0] & 0x7f : null),
+  },
 ];
+
+/** Used when the car does not answer PID 0133, so boost still works. */
+export const STANDARD_BARO_KPA = 101;
+
+/** Turbo boost in bar: positive under pressure, negative in vacuum. */
+export function boostBar(readings: ObdReadings): number | null {
+  if (readings.map == null) return null;
+  return (readings.map - (readings.baro ?? STANDARD_BARO_KPA)) / 100;
+}
 
 /** Battery voltage is an adapter command, not a PID, and is parsed separately. */
 export const VOLTAGE_COMMAND = 'ATRV';

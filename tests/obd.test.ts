@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { PIDS, parsePidResponse, parseVoltage } from '../src/obd/pids.ts';
+import { PIDS, boostBar, parsePidResponse, parseVoltage } from '../src/obd/pids.ts';
 import { EMPTY_GEAR_MODEL, estimateGear, learn } from '../src/obd/gear.ts';
 
 const pid = (key: string) => {
@@ -45,6 +45,22 @@ test('reads adapter voltage', () => {
   assert.equal(parseVoltage('12.5V'), 12.5);
   assert.equal(parseVoltage('13.9 V\r>'), 13.9);
   assert.equal(parseVoltage('nonsense'), null);
+});
+
+test('decodes manifold pressure, barometer and the DTC count', () => {
+  assert.equal(pid('map').decode(parsePidResponse('410B65', '010B')!), 101);
+  assert.equal(pid('baro').decode(parsePidResponse('4133 66', '0133')!), 102);
+  // Bit 7 is the MIL lamp; the count is the low seven bits.
+  assert.equal(pid('dtc').decode(parsePidResponse('410100', '0101')!), 0);
+  assert.equal(pid('dtc').decode(parsePidResponse('410183', '0101')!), 3);
+});
+
+test('boost is MAP minus barometer, in bar', () => {
+  assert.equal(boostBar({ map: 181, baro: 101 }), 0.8);
+  assert.equal(Math.round(boostBar({ map: 30, baro: 100 })! * 100), -70);
+  // No barometer reply falls back to standard atmosphere.
+  assert.equal(boostBar({ map: 151 }), 0.5);
+  assert.equal(boostBar({}), null);
 });
 
 test('learns one ratio per gear and reuses it', () => {

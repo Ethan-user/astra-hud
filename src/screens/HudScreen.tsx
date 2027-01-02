@@ -7,23 +7,26 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-na
 
 import { DistanceBar } from '../components/DistanceBar';
 import { Figures } from '../components/Figures';
+import { GaugesCard } from '../components/GaugesCard';
+import { GearCard } from '../components/GearCard';
 import { RoadView } from '../components/RoadView';
-import { RpmBar } from '../components/RpmBar';
-import { Tile } from '../components/Tile';
-import { SpeedReadout } from '../components/SpeedReadout';
 import { useSpeed } from '../location/useSpeed';
 import { useNavInstruction } from '../nav/useNavInstruction';
 import { useTurnDistance } from '../nav/useTurnDistance';
+import { boostBar } from '../obd/pids';
+import { advise } from '../obd/shiftAdvice';
 import { useObd } from '../obd/useObd';
 import { useSettings, useTheme } from '../settings/SettingsContext';
 import { useQuietMode } from '../settings/useQuietMode';
 import { useSpeedLimit } from '../speed/useSpeedLimit';
-import { FONT, WIDEST_CELL_EM } from '../typography';
-import { compassPoint, distanceLabel, kmhTo, speedFromMs, speedLabel, tempLabel } from '../units';
-
-const REDLINE_RPM = 7000;
+import { FONT } from '../typography';
+import { compassPoint, distanceLabel, kmhTo, speedFromMs, speedLabel } from '../units';
 
 const LANE_LABEL = { left: 'KEEP LEFT', center: 'MIDDLE LANE', right: 'KEEP RIGHT' } as const;
+
+const PANEL_PAD = 8;
+const CARD_GAP = 8;
+const GEAR_CARD_FRACTION = 0.3;
 
 export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { settings } = useSettings();
@@ -74,49 +77,34 @@ export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { readings } = obd;
   const showObd = settings.obdEnabled && obd.status === 'live';
 
-  const tiles: { label: string; value: string; tone?: string }[] = [];
-  if (showObd) {
-    if (obd.gear != null) tiles.push({ label: 'GEAR', value: String(obd.gear), tone: tint });
-    if (readings.coolant != null) {
-      tiles.push({
-        label: 'COOLANT',
-        value: tempLabel(readings.coolant, settings.fahrenheit),
-        tone: readings.coolant > 105 ? theme.alert : undefined,
-      });
-    }
-    if (readings.throttle != null) {
-      tiles.push({ label: 'THROTTLE', value: `${Math.round(readings.throttle)}%` });
-    }
-    if (readings.ambient != null) {
-      tiles.push({ label: 'OUTSIDE', value: tempLabel(readings.ambient, settings.fahrenheit) });
-    }
-    if (readings.fuel != null) {
-      tiles.push({
-        label: 'FUEL',
-        value: `${Math.round(readings.fuel)}%`,
-        tone: readings.fuel < 12 ? theme.alert : undefined,
-      });
-    }
-    if (readings.voltage != null) {
-      tiles.push({
-        label: 'BATTERY',
-        value: `${readings.voltage.toFixed(1)}V`,
-        tone: readings.voltage < 11.9 ? theme.alert : undefined,
-      });
-    }
-  }
+  // Shift advice uses the OBD speed for both learning and advice, so the
+  // ratios and the recommendation always come from the same source.
+  const speedKmh =
+    readings.speed ?? (gps.speedMs == null ? 0 : gps.speedMs * 3.6);
+  const advice = showObd
+    ? advise({
+        speedKmh,
+        rpm: readings.rpm ?? 0,
+        ratios: obd.ratios,
+        load: readings.load ?? null,
+        throttle: readings.throttle ?? null,
+        coolant: readings.coolant ?? null,
+      })
+    : { current: null, eco: null, perf: null, shift: null };
+
+  const gearCardHeight = Math.round(carHeight * GEAR_CARD_FRACTION);
+  const gaugesHeight =
+    carHeight - PANEL_PAD * 2 - gearCardHeight - CARD_GAP - 16;
+  const gaugeFromWidth = (carWidth - PANEL_PAD * 2 - 20 - 10) / 2;
+  const gaugeFromHeight = (gaugesHeight - 20 - 26) / 2;
+  const gaugeSize = Math.max(70, Math.min(gaugeFromWidth, gaugeFromHeight));
 
   const status: string[] = [];
   if (settings.demoMode) status.push('DEMO');
   if (gps.permission === 'denied') status.push('NO GPS PERMISSION');
   else if (!gps.satellitesFixed && !settings.demoMode) status.push('ACQUIRING GPS');
-  else if (gps.accuracyM != null) status.push(`±${Math.round(gps.accuracyM)} m`);
   if (gps.headingDeg != null) status.push(compassPoint(gps.headingDeg));
   if (settings.obdEnabled && obd.status !== 'live') status.push(`OBD ${obd.status.toUpperCase()}`);
-  if (settings.showTrip) {
-    status.push(distanceLabel(gps.trip.distanceM, settings.unit));
-    status.push(`MAX ${Math.round(speedFromMs(gps.trip.maxSpeedMs, settings.unit))}`);
-  }
 
   const trip = nav
     ? [
@@ -130,6 +118,11 @@ export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
     ? distanceLabel(nav.distanceM, settings.unit)
     : (nav?.distanceText ?? '');
   const [turnValue, turnUnit] = turn.split(' ');
+
+  const footerSpeed = speed == null ? '–' : `${Math.round(speed)} ${speedLabel(settings.unit).toUpperCase()}`;
+  const footerTrip = settings.showTrip
+    ? `  ·  TRIP: ${distanceLabel(gps.trip.distanceM, settings.unit).toUpperCase()}`
+    : '';
 
   return (
     <View
@@ -185,6 +178,14 @@ export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
                     {nav.street}
                   </Text>
                 ) : null}
+                {trip.length > 0 ? (
+                  <Text
+                    allowFontScaling={false}
+                    numberOfLines={1}
+                    style={[styles.tripLine, { color: theme.dim }]}>
+                    {trip.join(' · ')}
+                  </Text>
+                ) : null}
                 {nav.lane ? (
                   <Text allowFontScaling={false} style={[styles.lane, { color: tint }]}>
                     {LANE_LABEL[nav.lane]}
@@ -193,75 +194,56 @@ export function HudScreen({ onOpenSettings }: { onOpenSettings: () => void }) {
               </View>
             </>
           ) : null}
+
+          <Text
+            allowFontScaling={false}
+            numberOfLines={1}
+            style={[
+              styles.speedFooter,
+              { color: overPosted || overSet ? theme.alert : theme.text },
+            ]}>
+            SPEED: {footerSpeed}
+            {footerTrip}
+          </Text>
         </View>
 
         {/* 1px divider */}
         <View style={styles.divider} />
 
         {/* Right half: Car data */}
-        <View style={[styles.carPanel, { width: carWidth, height: carHeight }]} pointerEvents="box-only">
-          {/* Settings gear icon - top right */}
-          <Pressable
-            onPress={onOpenSettings}
-            hitSlop={16}
-            style={styles.settingsButton}
-            accessibilityLabel="Settings">
-            <Text style={[styles.settingsGlyph, { color: theme.text }]}>⚙</Text>
-          </Pressable>
+        <View
+          style={[styles.carPanel, { width: carWidth, height: carHeight }]}
+          pointerEvents="box-only">
+          <GearCard
+            gear={advice.current}
+            shift={advice.shift}
+            eco={advice.eco}
+            perf={advice.perf}
+            throttle={showObd ? (readings.throttle ?? null) : null}
+            theme={theme}
+            height={gearCardHeight}
+          />
 
-          {/* Speed - biggest number */}
-          <View style={styles.speedContainer}>
-            <SpeedReadout
-              value={speed}
-              unit={speedLabel(settings.unit)}
-              color={overPosted || overSet ? theme.alert : tint}
-              fontSize={Math.min(carWidth * 0.35, carHeight * 0.25)}
-              theme={theme}
-            />
-            {limit != null ? (
-              <View style={styles.limitContainer}>
-                <Text style={[styles.limitLabel, { color: theme.dim }]}>LIMIT</Text>
-                <Text style={[styles.limitValue, { color: overPosted ? theme.alert : tint }]}>
-                  {limit}
-                </Text>
-              </View>
-            ) : null}
-          </View>
+          <GaugesCard
+            coolant={showObd ? (readings.coolant ?? null) : null}
+            coolantUnit={settings.fahrenheit ? '°F' : '°C'}
+            boost={showObd ? boostBar(readings) : null}
+            rpm={showObd ? (readings.rpm ?? null) : null}
+            fuel={showObd ? (readings.fuel ?? null) : null}
+            voltage={showObd ? (readings.voltage ?? null) : null}
+            dtc={showObd ? (readings.dtc ?? null) : null}
+            theme={theme}
+            gaugeSize={gaugeSize}
+            footerSize={Math.max(11, carHeight * 0.016)}
+          />
 
-          {/* RPM bar under speed */}
-          {showObd && (
-            <RpmBar
-              rpm={readings.rpm ?? null}
-              redline={REDLINE_RPM}
-              color={tint}
-              width={Math.min(carWidth * 0.8, 360)}
-              theme={theme}
-            />
-          )}
-
-          {/* OBD tiles */}
-          {showObd && tiles.length > 0 && (
-            <View style={styles.tilesContainer}>
-              {tiles.map((tile) => (
-                <Tile
-                  key={tile.label}
-                  label={tile.label}
-                  value={tile.value}
-                  tone={tile.tone}
-                  theme={theme}
-                />
-              ))}
-            </View>
-          )}
-
-          {/* Status text */}
           <Text style={[styles.status, { color: theme.dim }]}>
             {status.join('  ·  ')}
           </Text>
         </View>
       </View>
 
-      {/* Mirror flip button - outside mirrored layer */}
+      {/* Settings button - outside mirrored layer */}
       <Pressable
         onPress={onOpenSettings}
         hitSlop={16}
@@ -294,17 +276,32 @@ const styles = StyleSheet.create({
   turnRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
   turnUnit: { fontSize: 15, fontFamily: FONT.label, letterSpacing: 1.2, paddingBottom: 6 },
   street: { fontSize: 17, fontFamily: FONT.label, letterSpacing: 0.4 },
+  tripLine: { fontSize: 13, fontFamily: FONT.label, letterSpacing: 0.4, marginTop: 2 },
   lane: { fontSize: 12, fontFamily: FONT.label, letterSpacing: 1.6, marginTop: 2 },
+  speedFooter: {
+    position: 'absolute',
+    left: 12,
+    bottom: 10,
+    fontSize: 16,
+    fontFamily: FONT.label,
+    letterSpacing: 1.2,
+  },
   divider: { width: 1, backgroundColor: '#1a1a1a' },
-  carPanel: { flexShrink: 0, justifyContent: 'space-between', padding: 8 },
-  speedContainer: { alignItems: 'center', justifyContent: 'center', gap: 6 },
-  limitContainer: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  limitLabel: { fontSize: 11, fontFamily: FONT.label, letterSpacing: 1 },
-  limitValue: { fontSize: 28, fontFamily: FONT.numeric, fontVariant: ['tabular-nums'] },
-  tilesContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginTop: 4 },
+  carPanel: {
+    flexShrink: 0,
+    padding: PANEL_PAD,
+    gap: CARD_GAP,
+  },
   status: { fontSize: 11, fontFamily: FONT.label, letterSpacing: 1.5, textAlign: 'center' },
-  settingsButton: { position: 'absolute', top: 8, right: 8, width: 28, height: 28, alignItems: 'center', justifyContent: 'center', opacity: 0.5 },
-  settingsGlyph: { fontSize: 16 },
-  outerSettingsButton: { position: 'absolute', top: 8, right: 8, width: 28, height: 28, alignItems: 'center', justifyContent: 'center', opacity: 0.5 },
+  outerSettingsButton: {
+    position: 'absolute',
+    bottom: 2,
+    right: 2,
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    opacity: 0.35,
+  },
   outerSettingsGlyph: { fontSize: 16 },
 });

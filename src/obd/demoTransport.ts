@@ -51,6 +51,12 @@ export class DemoObdTransport implements ObdTransport {
         return `4146${hex(29 + 40)}`;
       case '012F':
         return `412F${hex((Math.max(8, 64 - this.t / 30) / 100) * 255)}`;
+      case '010B':
+        return `410B${hex(101 + (this.throttle / 100) * 90)}`;
+      case '0133':
+        return `4133${hex(101)}`;
+      case '0101':
+        return '410100';
       default:
         return 'NO DATA';
     }
